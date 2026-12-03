@@ -16,6 +16,10 @@
 #   -v, --verify     Verify each delta reconstructs its target exactly
 #   -h, --help       Show this help
 #
+#   sigmaos-repo-delta apply <base.pkg.tar.*> <delta.zst> <out.pkg.tar.*>
+#       Reconstruct a package archive from a base package plus a delta
+#       (inverse of delta generation).
+#
 # Environment:
 #   SIGMAOS_REPO_DIR  Default repository directory when none is given
 #
@@ -39,6 +43,27 @@ REPO_DIR=""
 usage() {
     sed -n '3,/^set -euo/p' "$0" | sed 's/^# \{0,1\}//' | head -n -1
 }
+
+# apply <base> <delta> <out> — reconstruct a package from a delta.
+if [[ "${1:-}" == "apply" ]]; then
+    if [[ $# -ne 4 ]]; then
+        err "usage: sigmaos-repo-delta apply <base.pkg.tar.*> <delta.zst> <out.pkg.tar.*>"
+        exit 2
+    fi
+    base="$2"; delta="$3"; out="$4"
+    for f in "$base" "$delta"; do
+        if [[ ! -f "$f" ]]; then
+            err "File not found: $f"
+            exit 1
+        fi
+    done
+    if ! zstd -d --patch-from="$base" -f -o "$out" "$delta"; then
+        err "Delta application failed"
+        exit 1
+    fi
+    success "Reconstructed $out from $delta (base: $base)"
+    exit 0
+fi
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
