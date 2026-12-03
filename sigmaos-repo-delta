@@ -1,0 +1,185 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# sigmaos-repo-delta - Generate binary delta packages between repo versions
+#
+# Scans a package repository directory for *.pkg.tar.* archives, groups
+# them by package name and architecture, and for each consecutive
+# version pair emits a zstd binary delta (<name>-<old>-<new>-<arch>.delta.zst)
+# plus a 'deltas' index file. Deltas are produced with
+# 'zstd --patch-from', which encodes only the byte-level differences —
+# typically far smaller than shipping the full new package.
+#
+# Usage: sigmaos-repo-delta [options] <repo-dir>
+#
+# Options:
+#   -k, --keep       Skip deltas that already exist
+#   -v, --verify     Verify each delta reconstructs its target exactly
+#   -h, --help       Show this help
+#
+# Environment:
+#   SIGMAOS_REPO_DIR  Default repository directory when none is given
+#
+set -euo pipefail
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+CYAN='\033[0;36m'
+RESET='\033[0m'
+
+info()    { echo -e "${CYAN}[repo-delta]${RESET} $*"; }
+success() { echo -e "${GREEN}[repo-delta]${RESET} $*"; }
+warn()    { echo -e "${YELLOW}[repo-delta]${RESET} $*" >&2; }
+err()     { echo -e "${RED}[repo-delta]${RESET} $*" >&2; }
+
+KEEP=false
+VERIFY=false
+REPO_DIR=""
+
+usage() {
+    sed -n '3,/^set -euo/p' "$0" | sed 's/^# \{0,1\}//' | head -n -1
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -k|--keep)   KEEP=true; shift ;;
+        -v|--verify) VERIFY=true; shift ;;
+        -h|--help)   usage; exit 0 ;;
+        -*)          err "Unknown option: $1"; usage; exit 2 ;;
+        *)           REPO_DIR="$1"; shift ;;
+    esac
+done
+
+REPO_DIR="${REPO_DIR:-${SIGMAOS_REPO_DIR:-}}"
+if [[ -z "$REPO_DIR" ]]; then
+    err "No repository directory given (usage: sigmaos-repo-delta <repo-dir>)"
+    exit 2
+fi
+if [[ ! -d "$REPO_DIR" ]]; then
+    err "Repository directory not found: $REPO_DIR"
+    exit 1
+fi
+if ! command -v zstd >/dev/null 2>&1; then
+    err "zstd not found — install zstd"
+    exit 1
+fi
+
+shopt -s nullglob
+cd "$REPO_DIR"
+
+# Parse "<name>-<pkgver>-<pkgrel>-<arch>.pkg.tar.*" into fields.
+# Names may contain dashes; split from the right: arch, pkgrel, then
+# pkgver+pkgrel stays together for sorting/display as "ver-rel".
+pkg_fields() {
+    local f="$1" stem
+    stem="${f##*/}"
+    # strip the .pkg.tar.<ext> suffix
+    stem="${stem%.pkg.tar.*}"
+    local arch rel rest
+    arch="${stem##*-}"
+    rest="${stem%-*}"
+    rel="${rest##*-}"
+    rest="${rest%-*}"
+    # rest is now "<name>-<pkgver>"; name keeps its dashes
+    local name="${rest%-*}"
+    local ver="${rest##*-}"
+    printf '%s\t%s\t%s\t%s\n' "$name" "$ver-$rel" "$ver" "$arch"
+}
+
+# Group archives by name+arch → sorted version list.
+declare -A PKG_GROUPS=()
+for f in *.pkg.tar.*; do
+    [[ -f "$f" ]] || continue
+    IFS=$'\t' read -r name vrel ver arch <<< "$(pkg_fields "$f")"
+    PKG_GROUPS["$name|$arch"]+="$vrel|$f"$'\n'
+done
+
+if [[ ${#PKG_GROUPS[@]} -eq 0 ]]; then
+    warn "No .pkg.tar.* packages found in $REPO_DIR"
+    exit 0
+fi
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+INDEX_TMP="$TMP/deltas.index"
+: > "$INDEX_TMP"
+
+created=0
+skipped=0
+for key in "${!PKG_GROUPS[@]}"; do
+    name="${key%%|*}"
+    arch="${key##*|}"
+
+    # Sort this group's versions with sort -V (approximates vercmp
+    # for common version strings).
+    sorted=$(printf '%s' "${PKG_GROUPS[$key]}" | sort -t'|' -k1,1V)
+
+    prev_vrel=""
+    prev_file=""
+    while IFS='|' read -r vrel file; do
+        [[ -z "$vrel" || -z "$file" ]] && continue
+        if [[ -n "$prev_vrel" ]]; then
+            delta="${name}-${prev_vrel}-${vrel}-${arch}.delta.zst"
+            if [[ "$KEEP" == true && -f "$delta" ]]; then
+                skipped=$((skipped + 1))
+            else
+                info "delta: $prev_file -> $file"
+                if ! zstd --patch-from="$prev_file" --long=27 -f \
+                        -o "$delta" "$file" >/dev/null 2>&1; then
+                    err "zstd --patch-from failed for $file"
+                    continue
+                fi
+                created=$((created + 1))
+            fi
+            printf '%s\t%s\t%s\t%s\n' "$name" "$prev_vrel" "$vrel" "$delta" \
+                >> "$INDEX_TMP"
+        fi
+        prev_vrel="$vrel"
+        prev_file="$file"
+    done <<< "$sorted"
+done
+
+# Write the index atomically.
+if [[ -s "$INDEX_TMP" ]]; then
+    sort -o "$INDEX_TMP" "$INDEX_TMP"
+    mv "$INDEX_TMP" "deltas"
+fi
+
+# Optional verification: each delta must reconstruct the target.
+if [[ "$VERIFY" == true ]]; then
+    while IFS=$'\t' read -r name from to file; do
+        [[ -z "$file" ]] && continue
+        # Recover target/base archives by matching name+version fields.
+        target=""
+        for cand in *.pkg.tar.*; do
+            IFS=$'\t' read -r cn cver _ cav <<< "$(pkg_fields "$cand")"
+            if [[ "$cn" == "$name" && "$cver" == "$to" ]]; then
+                target="$cand"
+                break
+            fi
+        done
+        if [[ -z "$target" ]]; then
+            err "verify: cannot find target for delta $file"
+            continue
+        fi
+        old_pkg=""
+        for cand in *.pkg.tar.*; do
+            IFS=$'\t' read -r cn cver _ cav <<< "$(pkg_fields "$cand")"
+            if [[ "$cn" == "$name" && "$cver" == "$from" ]]; then
+                old_pkg="$cand"
+                break
+            fi
+        done
+        if [[ -z "$old_pkg" ]]; then
+            err "verify: cannot find base for delta $file"
+            continue
+        fi
+        if zstd -d --patch-from="$old_pkg" -c "$file" 2>/dev/null | cmp -s - "$target"; then
+            success "verified: $file"
+        else
+            err "verify FAILED: $file does not reconstruct $target"
+        fi
+    done < "deltas"
+fi
+
+success "Done: $created delta(s) created, $skipped kept, index at $REPO_DIR/deltas"
