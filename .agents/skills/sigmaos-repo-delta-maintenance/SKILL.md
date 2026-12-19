@@ -1,6 +1,6 @@
 ---
 name: sigmaos-repo-delta-maintenance
-description: Maintain SigmaOS-repo-delta (sigmaos): Generate binary delta packages between repository package versions. Inspired by Arch Linux repo-delta.
+description: "Maintain SigmaOS-repo-delta (sigmaos): Generate binary delta packages between repository package versions. Inspired by Arch Linux repo-delta."
 ---
 
 # SigmaOS-repo-delta Maintenance & Parity Skill
