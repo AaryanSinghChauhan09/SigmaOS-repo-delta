@@ -4,7 +4,7 @@ Generate binary delta packages between repository package versions. Inspired by 
 
 ## Overview
 
-`SigmaOS-repo-delta` is a SigmaOS component repository. It follows the fleet-wide
+`SigmaOS-repo-delta` — Generate binary delta packages between repository package versions. Inspired by Arch Linux repo-delta. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, AAA-tested code, and SigmaOS identity only.
 
