@@ -1,7 +1,8 @@
 # Changelog
 
-## [0.1.0] - 2026-12-03
+## Unreleased
 
 ### Added
-- Initial SigmaOS repo-delta component: zstd --patch-from binary deltas,
-  version grouping, deltas index, --verify roundtrip checks, --keep mode
+
+- add 'apply' mode to reconstruct packages from deltas (2026-12-03, `b02117c`)
+- sigmaos-repo-delta — binary delta packages via zstd --patch-from (2026-12-03, `d01742c`)
