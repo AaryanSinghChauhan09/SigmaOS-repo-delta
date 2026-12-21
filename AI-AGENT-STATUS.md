@@ -8,7 +8,7 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-repo-delta
 - **Description:** Generate binary delta packages between repository package versions. Inspired by Arch Linux repo-delta.
-- **Implementation:** Shell tool(s): sigmaos-repo-delta
+- **Implementation:** shell tool(s): `sigmaos-repo-delta`
 - **Language:** shell · **Maturity:** Stable
 - **Tests:** `tests/` present · **CI workflows:** 1
 - **Last commit:** docs: sync AGENTS.md skills and add missing wiki Home.md (2026-12-20)
