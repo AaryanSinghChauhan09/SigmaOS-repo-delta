@@ -42,9 +42,9 @@ sigmaos-repo-delta --keep /srv/repo
 
 ## See Also
 
-- [SigmaOS-pacman](https://github.com/AaryanSinghChauhan09/SigmaOS-pacman)
-- [SigmaOS-repo-add](https://github.com/AaryanSinghChauhan09/SigmaOS-repo-add)
-- [SigmaOS-repo-remove](https://github.com/AaryanSinghChauhan09/SigmaOS-repo-remove)
+- [SigmaOS-pacman](https://github.com/AaryanSinghChauhan09/SigmaOS-pacman) — Universal Pacman wrapper for SigmaOS. Delegates to the system's pacman while tracking installs in the SigmaOS solver DB. Supports install, remove, and search actions. Generates /etc/pacman.d/sigmaos.conf with core/extra mirrors if needed.
+- [SigmaOS-repo-add](https://github.com/AaryanSinghChauhan09/SigmaOS-repo-add) — Add packages to a local pacman repository. Build repository database and manage local packages. Inspired by Arch Linux repo-add.
+- [SigmaOS-repo-remove](https://github.com/AaryanSinghChauhan09/SigmaOS-repo-remove) — Remove packages from a local pacman repository. Manage local repository database. Inspired by Arch Linux repo-remove.
 
 ## License
 
