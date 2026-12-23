@@ -3,7 +3,7 @@
 # ---
 
 [component]
-name = "sigmaos-repo-delta"
+name = "SigmaOS-repo-delta"
 kind = "package_manager"
 version = "0.1.0"
 format = "bash"
