@@ -8,6 +8,7 @@ kind = "package_manager"
 version = "0.1.0"
 format = "bash"
 id = "sigmaos-repo-delta"
+language = "shell"
 license = "GPL-3.0-or-later"
 description = "Generate binary delta packages between repository package versions. Inspired by Arch Linux repo-delta."
 
